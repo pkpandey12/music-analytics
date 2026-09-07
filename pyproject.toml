@@ -1,0 +1,26 @@
+[project]
+name = "music-analytics"
+version = "0.1.0"
+description = "End-to-end analytics pipeline for Sage Vapid music & content data"
+requires-python = ">=3.11"
+dependencies = [
+    # Kept deliberately small. Parsing uses the stdlib; cloud deps are added
+    # per-phase so the ingestion logic stays runnable with no credentials.
+]
+
+[project.optional-dependencies]
+gcp = [
+    "google-cloud-storage>=2.18",
+    "google-cloud-bigquery>=3.25",
+    "pyarrow>=17.0",
+]
+dev = [
+    "pytest>=8.3",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.uv]
+package = false
