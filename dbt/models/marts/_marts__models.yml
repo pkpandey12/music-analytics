@@ -1,0 +1,12 @@
+version: 2
+
+models:
+  - name: fct_instagram_post_performance
+    description: >
+      One row per post with engagement/conversion rates. follow_rate_pct is the
+      headline metric (which posts convert viewers to followers).
+    columns:
+      - name: post_id
+        data_tests: [unique, not_null]
+      - name: follow_rate_pct
+        description: follows / reach * 100.

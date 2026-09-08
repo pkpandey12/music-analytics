@@ -49,16 +49,18 @@ def main(source: str) -> None:
     print(f"parsed export_date={exp.export_date} counts={exp.counts()}")
 
     client = bigquery.Client(project=PROJECT, location=LOCATION)
-    cfg = bigquery.LoadJobConfig(
-        write_disposition=bigquery.WriteDisposition.WRITE_TRUNCATE,
-        source_format=bigquery.SourceFormat.NEWLINE_DELIMITED_JSON,
-        autodetect=True,
-    )
     for table, rows in (
         ("posts", exp.posts),
         ("profile_daily", exp.profile_daily),
         ("audience", exp.audience),
     ):
+        # Raw contract: every column is STRING (no premature typing — dbt casts).
+        columns = sorted({k for r in rows for k in r})
+        cfg = bigquery.LoadJobConfig(
+            write_disposition=bigquery.WriteDisposition.WRITE_TRUNCATE,
+            source_format=bigquery.SourceFormat.NEWLINE_DELIMITED_JSON,
+            schema=[bigquery.SchemaField(c, "STRING") for c in columns],
+        )
         table_id = f"{PROJECT}.{DATASET}.{table}"
         client.load_table_from_json(rows, table_id, job_config=cfg).result()
         n = client.get_table(table_id).num_rows

@@ -67,10 +67,12 @@ def main(source: str) -> None:
     records, export_date = parse(source)
     print(f"parsed export_date={export_date} rows={len(records)}")
     client = bigquery.Client(project=PROJECT, location=LOCATION)
+    # Raw contract: every column is STRING (no premature typing — dbt casts).
+    columns = sorted({k for r in records for k in r})
     cfg = bigquery.LoadJobConfig(
         write_disposition=bigquery.WriteDisposition.WRITE_TRUNCATE,
         source_format=bigquery.SourceFormat.NEWLINE_DELIMITED_JSON,
-        autodetect=True,
+        schema=[bigquery.SchemaField(c, "STRING") for c in columns],
     )
     table_id = f"{PROJECT}.{DATASET}.{TABLE}"
     client.load_table_from_json(records, table_id, job_config=cfg).result()
