@@ -46,7 +46,7 @@ bq query --use_legacy_sql=false --location="${REGION}" 'SELECT "bigquery reachab
 # ---- BigQuery datasets --------------------------------------------------------
 # Two zones: raw_* mirrors the landing zone (loaded as-is); staging + marts are
 # built by dbt. Datasets must be co-located with the bucket's region.
-for ds in raw_instagram staging marts; do
+for ds in raw_instagram raw_distrokid staging marts; do
   bq --location="${REGION}" mk -d "${PROJECT_ID}:${ds}" || true
 done
 

@@ -10,7 +10,8 @@ models:
       - name: post_type
         data_tests:
           - accepted_values:
-              values: ['IG reel', 'IG carousel', 'IG image']
+              arguments:
+                values: ['IG reel', 'IG carousel', 'IG image']
       - name: published_at
         data_tests: [not_null]
 

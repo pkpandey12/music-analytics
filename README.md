@@ -16,7 +16,7 @@ flowchart LR
         sp[Spotify Web API - public]
         s4a[Spotify for Artists CSV exports]
         am4a[Apple Music for Artists CSV exports]
-        dk[DistroKid royalty TSV]
+        dk[DistroKid royalty CSV]
     end
 
     subgraph landing[GCS Landing Zone]
@@ -32,9 +32,9 @@ flowchart LR
     yt -->|Dagster scheduled assets| gcs
     ig -->|Dagster scheduled assets| gcs
     sp -->|Dagster scheduled assets| gcs
-    s4a -->|manual monthly export| gcs
-    am4a -->|manual monthly export| gcs
-    dk -->|manual monthly export| gcs
+    s4a -->|manual quarterly export| gcs
+    am4a -->|manual quarterly export| gcs
+    dk -->|manual quarterly export| gcs
     gcs --> raw --> staging --> marts --> dash[Looker Studio]
 ```
 
@@ -60,14 +60,15 @@ itself a first-class metric in the marts.
 
 ```
 infra/           GCP setup (documented, reproducible shell script)
-ingestion/       Python API clients + landing-zone loaders   (phase 1)
-dbt/             dbt project: staging, marts, tests          (phase 2)
+ingestion/       landing-zone loaders (Instagram, DistroKid) (phase 1)
+dbt/             dbt project: staging, marts, tests          (phase 1)
 orchestration/   Dagster definitions                         (phase 3)
 docs/decisions/  Architecture Decision Records
 ```
 
 Raw data never lives in this repo. Manual exports accumulate in a local dated
-folder (mirroring the GCS landing zone) per the monthly export runbook.
+folder (mirroring the GCS landing zone), captured quarterly / whenever
+convenient ([ADR-0009](docs/decisions/0009-manual-cadence-quarterly.md)).
 
 ## Decisions
 
@@ -93,12 +94,17 @@ snapshots decay, and coarse resolution there is accepted.
 
 ## Status
 
-- [x] Phase 0 — source discovery, architecture, repo foundations
-- [ ] **Phase 1 — Instagram end-to-end (export → GCS → BigQuery raw → dbt → first answer)** *(in progress)*
-  - [x] Loader: mixed-encoding (UTF-8/UTF-16) parser, tidy output, tested
-  - [ ] GCP stood up (blocked on auth + billing) → BigQuery `raw_instagram.*`
-  - [ ] dbt staging + `fct_instagram_post_performance` mart + tests
+- [x] **Phase 0 — source discovery, architecture, repo foundations**
+- [x] **Phase 1 — Instagram end-to-end (export → GCS → BigQuery raw → dbt → first answer)**
+  - [x] Instagram loader: mixed-encoding (UTF-8/UTF-16) parser, tidy output, tested
+  - [x] GCP foundation live (`infra/setup_gcp.sh`) — project, landing bucket,
+        BigQuery datasets, £5 budget alert
+  - [x] Instagram export → GCS → `raw_instagram.*`
+  - [x] dbt staging + `fct_instagram_post_performance` mart + schema tests
+  - [x] DistroKid royalty loader → `raw_distrokid.royalties` (1,416 rows),
+        declared as a dbt source (see [ADR-0010](docs/decisions/0010-distrokid-raw-in-phase-1.md))
 - [ ] Phase 2 — YouTube ingestion (API → retention curves)
 - [ ] Phase 3 — Dagster orchestration + CI
-- [ ] Phase 4 — Spotify/Apple/DistroKid loaders + cross-platform marts
+- [ ] Phase 4 — DistroKid dbt staging + royalty/monetization marts;
+      Spotify/Apple loaders; cross-platform marts
 - [ ] Phase 5 — dashboard; Reel-transcript sub-pipeline (yt-dlp + Whisper); IG Graph API snapshots

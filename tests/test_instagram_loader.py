@@ -2,7 +2,7 @@
 
 Synthetic fixtures reproduce the two things that make this export awkward — the
 mixed UTF-8/UTF-16 encodings and the ``sep=,`` preamble — so the tests run with
-no external files. A separate, sk-ippable test asserts the real export's shape
+no external files. A separate, skippable test asserts the real export's shape
 when it is present locally.
 """
 import io

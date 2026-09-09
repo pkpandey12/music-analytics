@@ -15,7 +15,7 @@ Classify manual sources by whether they restate history, and set cadence
 accordingly:
 
 - **Self-healing (restate full history): capture whenever convenient
-  (~quarterly).** DistroKid royalty TSV, S4A audience/per-song *timelines*,
+  (~quarterly).** DistroKid royalty CSV, S4A audience/per-song *timelines*,
   Apple *since-inception* exports, Instagram re-exports. Missing a month loses
   nothing — the next export back-fills it.
 - **Decaying (trailing-window snapshots): accept coarse resolution.** S4A

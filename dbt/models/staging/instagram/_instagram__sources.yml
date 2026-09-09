@@ -4,9 +4,10 @@ sources:
   - name: raw_instagram
     schema: raw_instagram
     description: Meta "Download Your Information" business export, loaded as-is.
-    freshness:
-      warn_after: {count: 120, period: day}   # quarterly capture (ADR-0009)
-    loaded_at_field: null
+    config:
+      loaded_at_field: null
+      freshness:
+        warn_after: {count: 120, period: day}   # quarterly capture (ADR-0009)
     tables:
       - name: posts
         description: One row per post (lifetime cumulative metrics).
@@ -14,10 +15,3 @@ sources:
         description: Tidy daily profile metrics (date, metric, value).
       - name: audience
         description: Follower snapshot sections (gender/age, cities, countries).
-
-  - name: raw_distrokid
-    schema: raw_distrokid
-    description: DistroKid royalty export (song x store x country x sale-month).
-    tables:
-      - name: royalties
-        description: One row per reported royalty line; ISRC on every row.
