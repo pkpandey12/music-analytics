@@ -103,6 +103,28 @@ snapshots decay, and coarse resolution there is accepted.
   - [x] dbt staging + `fct_instagram_post_performance` mart + schema tests
   - [x] DistroKid royalty loader → `raw_distrokid.royalties` (1,416 rows),
         declared as a dbt source (see [ADR-0010](docs/decisions/0010-distrokid-raw-in-phase-1.md))
+### Next — landing-zone refactor (do before adding more export sources)
+
+`raw/instagram/_exports/.../meta_export.zip` is an **accident of transport**:
+the files arrived Drive → local → GCS and got zipped in transit. Meta's real
+export is loose CSVs, so the landing artifact should be those CSVs, not the
+archive. Plan:
+
+- [ ] Land the **unpacked CSVs** under `raw/instagram/_exports/export_date=YYYY-MM-DD/`,
+      matching the DistroKid layout. Unzip at the ingestion boundary (runbook
+      step now; a Dagster op in Phase 3) — never inside the loader.
+- [ ] `ingestion/instagram/load_bq.py`: iterate blobs under the export prefix
+      instead of downloading one zip.
+- [ ] `ingestion/instagram/loader.py`: keep the per-file encoding detection and
+      content-based classification (real Meta quirks); make a directory / GCS
+      prefix the primary input, not a zip member stream.
+- [ ] `tests/test_instagram_loader.py`: fixtures build a CSV directory rather
+      than a zip.
+- [ ] Re-land the current export unpacked; supersede the "immutable zip
+      archives" note in [ADR-0008](docs/decisions/0008-instagram-first-and-export-only.md)
+      with a new ADR on the landing-zone contract (loose files, original names,
+      one prefix per export).
+
 - [ ] Phase 2 — YouTube ingestion (API → retention curves)
 - [ ] Phase 3 — Dagster orchestration + CI
 - [ ] Phase 4 — DistroKid dbt staging + royalty/monetization marts;
