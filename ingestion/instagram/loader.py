@@ -62,6 +62,21 @@ def _slug(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", s.strip().lower()).strip("_")
 
 
+def normalise_filename(name: str) -> str:
+    """Strip a browser's duplicate-download suffix: ``Views(1).csv`` -> ``Views.csv``.
+
+    Meta names these files ``Views.csv``, ``Reach.csv`` and so on; the ``(1)`` is
+    added by Chrome/Drive when a file of that name already exists locally. Like
+    the transport zip (ADR-0011), it describes how the file travelled, not what
+    it is — and left alone it splits one logical source across ``Views.csv``,
+    ``Views(1).csv``, ``Views(2).csv`` as re-exports accumulate.
+    """
+    stem, dot, ext = name.rpartition(".")
+    if not dot:
+        return name
+    return f"{re.sub(r'\s*\(\d+\)$', '', stem)}{dot}{ext}"
+
+
 # --- result container ---------------------------------------------------------
 
 @dataclass
@@ -217,7 +232,7 @@ def _csv_paths(source: str | Path | Iterable[str | Path]) -> list[Path]:
 def _iter_members(source: str | Path | Iterable[str | Path]) -> Iterator[tuple[str, bytes]]:
     """Yield (filename, raw_bytes) for every CSV the input resolves to."""
     for p in _csv_paths(source):
-        yield p.name, p.read_bytes()
+        yield normalise_filename(p.name), p.read_bytes()
 
 
 def _infer_export_date(source: str | Path | Iterable[str | Path]) -> str:

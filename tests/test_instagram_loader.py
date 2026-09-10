@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from ingestion.instagram.loader import decode_bytes, load_export
+from ingestion.instagram.loader import decode_bytes, load_export, normalise_filename
 
 
 def _utf16_csv(text: str) -> bytes:
@@ -51,6 +51,23 @@ def _make_export_dir(tmp_path: Path, partition: str = "export_date=2026-09-07") 
 def test_decode_handles_both_encodings():
     assert decode_bytes(_utf8_bom_csv("héllo")) == "héllo"
     assert decode_bytes(_utf16_csv("héllo")) == "héllo"
+
+
+@pytest.mark.parametrize("given, expected", [
+    ("Views(1).csv", "Views.csv"),
+    ("Views (2).csv", "Views.csv"),
+    ("Link clicks(1).csv", "Link clicks.csv"),
+    ("Views.csv", "Views.csv"),                 # already clean
+    ("Audience.csv", "Audience.csv"),
+    # Post files carry a date range and an id — nothing parenthesised to strip.
+    ("Dec-31-2024_Dec-30-2025_1072081498888763.csv",
+     "Dec-31-2024_Dec-30-2025_1072081498888763.csv"),
+    # A parenthesised group that is not a trailing duplicate marker stays put.
+    ("Report (final).csv", "Report (final).csv"),
+    ("Views(1) copy.csv", "Views(1) copy.csv"),
+])
+def test_duplicate_download_suffix_is_stripped(given, expected):
+    assert normalise_filename(given) == expected
 
 
 def test_export_date_inferred_from_partition_path(tmp_path):
@@ -91,7 +108,7 @@ def test_profile_unpivoted_to_tidy(tmp_path):
     exp = load_export(_make_export_dir(tmp_path))
     assert exp.profile_daily == [{
         "date": "2025-10-01", "metric": "views", "value": "665",
-        "source_file": "Views(1).csv", "export_date": "2026-09-07",
+        "source_file": "Views.csv", "export_date": "2026-09-07",
     }]
 
 

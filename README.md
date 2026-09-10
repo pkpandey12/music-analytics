@@ -138,8 +138,113 @@ snapshots decay, and coarse resolution there is accepted.
         `engagement_per_view_pct`) — 27 of 320 posts belong to another primary
         account and carry no reach or follows
         ([ADR-0012](docs/decisions/0012-collab-posts-lack-audience-metrics.md))
+  - [x] Filenames normalised: `Views(1).csv` → `Views.csv`. The `(1)` is a
+        browser duplicate-download suffix, not Meta's name, and left alone it
+        splits one logical source across `Views.csv`/`Views(1).csv`/`Views(2).csv`
+        as re-exports accumulate.
+- [ ] **Next — collaborator backfill** (see the plan below)
 - [ ] Phase 2 — YouTube ingestion (API → retention curves)
 - [ ] Phase 3 — Dagster orchestration + CI
 - [ ] Phase 4 — DistroKid dbt staging + royalty/monetization marts;
       Spotify/Apple loaders; cross-platform marts
 - [ ] Phase 5 — dashboard; Reel-transcript sub-pipeline (yt-dlp + Whisper); IG Graph API snapshots
+
+---
+
+## Next: collaborator backfill
+
+27 posts have no `reach` and no `follows` because another account is primary
+([ADR-0012](docs/decisions/0012-collab-posts-lack-audience-metrics.md)). One
+collaborator has shared their own Meta export, which can close the gap. This is
+a **deliberately ad-hoc, low-ceremony path**: collaborators sharing raw exports
+is expected to be rare, so the goal is a mechanism that works and is honest
+about its own limits, not a general framework. If it ever needs to run
+repeatedly, that is the point to design for it properly.
+
+### Design constraint: no collaborator names in the schema
+
+No handle appears in a dataset, table, or column name. A collaborator is a
+**row**, identified by a `collaborator` column and a path partition, so adding a
+second one is a config line and a file drop — never a migration.
+
+### 1. Ingest — `raw_instagram_collab.*`
+
+**Landing layout** (mirrors ADR-0011: loose original files, one prefix per
+export, `(n)` suffixes normalised):
+
+```
+raw/instagram_collab/_exports/collaborator=<handle>/export_date=YYYY-MM-DD/<file>.csv
+```
+
+**Registry.** A dbt seed, `seeds/collaborators.csv`, is the list of known
+collaborators — `collaborator`, `display_name`, `first_shared_date`, `notes`.
+Joining through the seed keeps handles out of model logic and makes "who have we
+got data from" a query rather than a grep.
+
+**Loader.** `ingestion/instagram_collab/load_bq.py`, reusing
+`ingestion.instagram.loader` unchanged — the collaborator files are byte-for-byte
+the same format (UTF-16LE, `sep=,` preamble, same title/`Date,Primary` shape), so
+the parser and its tests already cover them. The loader adds only: stamp
+`collaborator`, and delete-then-append that collaborator's rows so a re-run is
+idempotent without truncating everyone else.
+
+**Scope.** Only the files a collaborator actually shares. `Follows`, `Visits`,
+`Link clicks` and `Audience` are about their account and their audience, not the
+shared posts, so they are out of scope even when present.
+
+| Table | Grain | From |
+|---|---|---|
+| `raw_instagram_collab.posts` | post × collaborator | their post-level CSV |
+| `raw_instagram_collab.profile_daily` | date × metric × collaborator | `Views`/`Reach`/`Interactions` |
+
+### 2. Join and enrich
+
+Two sources, two very different joins. Keeping them apart is the whole point:
+one is ground truth, the other is context.
+
+**a. Post-level → exact backfill.** An Instagram post id is global: a collab
+carries the *same* `post_id` on both accounts, and our export already lists all
+27 with their id and permalink. So the join is exact on `post_id`, with
+`permalink` as a verification key rather than a fallback — if the two ever
+disagree, that is a finding, not something to silently coalesce.
+
+- `stg_instagram_collab__posts` — typed, same shape as `stg_instagram__posts`.
+- `fct_instagram_post_performance` gains `reach`/`follows` for the 27 via
+  `coalesce(own, collab)`, plus **`metrics_source`** (`'own'` / `'collaborator'`)
+  so an enriched row is never mistaken for a first-party one.
+- `has_audience_metrics` then becomes true for all 320, and the existing
+  singular test keeps its teeth: it asserts blanks occur *only* on collabs.
+- A new test asserts every backfilled post matched on both `post_id` **and**
+  `permalink`.
+
+**b. Profile-daily → time resolution, not backfill.** These are account-level
+daily totals with no post id. They **cannot** attribute reach to a post, and
+must not be used to. What they do give is something our own data does not have
+at all: our post metrics are lifetime-cumulative and frozen (ADR-0008), so we
+have no per-day curve for anything. Their daily series is the only time-resolved
+view of the collab window we will ever get.
+
+Concretely, in their series the 2025-11-13 viral collab is visible decaying over
+the following seven weeks — 485k views on the day, then 168k, 58k, 45k, 26k on
+subsequent collab days. That decay shape is genuinely new information.
+
+- `fct_collab_daily_activity` — date × collaborator × metric, joined to a
+  `posted_collab_today` flag, for baseline-vs-spike comparison.
+- Naming rule: anything derived here is prefixed `est_` and documented as an
+  estimate. Profile reach is deduplicated across posts and mixes in their
+  non-collab posting, so excess-over-baseline is a lower bound, not a
+  measurement.
+
+### Known gaps to settle during implementation
+
+- **Metric naming.** Their `Interactions.csv` is titled `Content interactions`,
+  which slugs to `content_interactions` — the same slug our own file produces.
+  Verified as consistent, but worth an assertion rather than an assumption.
+- **Window mismatch.** Their series covers 2025-08-30 → 2025-12-31 (124 days);
+  ours starts 2025-10-01. Roughly five weeks of their data has no counterpart on
+  our side. Fine for their-side analysis, wrong for any side-by-side chart.
+- **One double-post day.** 2025-11-08 has two collab posts, so nothing daily can
+  be attributed to a single post on that date.
+- **Consent.** Their data is shared for this purpose. It stays in the private
+  bucket, and nothing collaborator-identifying belongs in a published dashboard
+  without asking first.
