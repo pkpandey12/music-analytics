@@ -19,6 +19,9 @@ dbt/logs/
 .dagster_home/
 tmp*/
 
+# Notebooks are committed for their code, never their executed output
+.ipynb_checkpoints/
+
 # Data files never live in the repo (raw layer is GCS + local export folders)
 *.csv
 *.tsv

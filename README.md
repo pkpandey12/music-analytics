@@ -62,8 +62,21 @@ itself a first-class metric in the marts.
 infra/           GCP setup (documented, reproducible shell script)
 ingestion/       landing-zone loaders (Instagram, DistroKid) (phase 1)
 dbt/             dbt project: staging, marts, tests          (phase 1)
+notebooks/       read-only exploration against the marts
 orchestration/   Dagster definitions                         (phase 3)
 docs/decisions/  Architecture Decision Records
+```
+
+## Exploring the data
+
+`notebooks/explore.ipynb` is a read-only scratchpad over the BigQuery marts —
+warehouse inventory, the follow-rate leaderboard, format and Reel-length
+comparisons, and the profile trend. It never writes; anything worth keeping gets
+promoted into a dbt model.
+
+```bash
+gcloud auth application-default login   # once
+uv run --extra gcp --extra explore jupyter lab notebooks/explore.ipynb
 ```
 
 Raw data never lives in this repo. Manual exports accumulate in a local dated
