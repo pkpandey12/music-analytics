@@ -43,3 +43,11 @@ The export mixes encodings in one download — post files are UTF-8-BOM, profile
 and audience files are UTF-16LE with a `sep=,` preamble. The loader detects
 encoding per file from the BOM; this is covered by tests
 (`tests/test_instagram_loader.py`).
+
+## Amendment (2026-09)
+
+This ADR originally described the landing artifact as an immutable **zip
+archive**. That was an artifact of how the first export travelled (Drive zipped
+the folder on download), not of the source. Superseded by
+[ADR-0011](0011-landing-zone-file-contract.md): the landing zone stores the
+loose CSVs Meta actually produces, under one `export_date=` prefix per export.

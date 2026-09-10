@@ -70,6 +70,20 @@ Raw data never lives in this repo. Manual exports accumulate in a local dated
 folder (mirroring the GCS landing zone), captured quarterly / whenever
 convenient ([ADR-0009](docs/decisions/0009-manual-cadence-quarterly.md)).
 
+## Manual export runbook
+
+The landing zone holds the **loose files the source produced**, one prefix per
+export ([ADR-0011](docs/decisions/0011-landing-zone-file-contract.md)). Any
+archive is an artifact of the download UI and is unpacked here, at the ingestion
+boundary — never inside a loader (a Dagster op will do this in Phase 3).
+
+```bash
+DEST=~/music-analytics-exports/instagram/export_date=2026-09-07
+mkdir -p "$DEST" && unzip -j -o ~/Downloads/'Music Data-*.zip' '*.csv' -d "$DEST"
+gsutil -m cp "$DEST"/*.csv gs://sage-vapid-analytics-landing/raw/instagram/_exports/export_date=2026-09-07/
+uv run --extra gcp python -m ingestion.instagram.load_bq gs://sage-vapid-analytics-landing/raw/instagram/_exports/export_date=2026-09-07/
+```
+
 ## Decisions
 
 Every significant choice is recorded as an ADR in
@@ -103,28 +117,10 @@ snapshots decay, and coarse resolution there is accepted.
   - [x] dbt staging + `fct_instagram_post_performance` mart + schema tests
   - [x] DistroKid royalty loader → `raw_distrokid.royalties` (1,416 rows),
         declared as a dbt source (see [ADR-0010](docs/decisions/0010-distrokid-raw-in-phase-1.md))
-### Next — landing-zone refactor (do before adding more export sources)
-
-`raw/instagram/_exports/.../meta_export.zip` is an **accident of transport**:
-the files arrived Drive → local → GCS and got zipped in transit. Meta's real
-export is loose CSVs, so the landing artifact should be those CSVs, not the
-archive. Plan:
-
-- [ ] Land the **unpacked CSVs** under `raw/instagram/_exports/export_date=YYYY-MM-DD/`,
-      matching the DistroKid layout. Unzip at the ingestion boundary (runbook
-      step now; a Dagster op in Phase 3) — never inside the loader.
-- [ ] `ingestion/instagram/load_bq.py`: iterate blobs under the export prefix
-      instead of downloading one zip.
-- [ ] `ingestion/instagram/loader.py`: keep the per-file encoding detection and
-      content-based classification (real Meta quirks); make a directory / GCS
-      prefix the primary input, not a zip member stream.
-- [ ] `tests/test_instagram_loader.py`: fixtures build a CSV directory rather
-      than a zip.
-- [ ] Re-land the current export unpacked; supersede the "immutable zip
-      archives" note in [ADR-0008](docs/decisions/0008-instagram-first-and-export-only.md)
-      with a new ADR on the landing-zone contract (loose files, original names,
-      one prefix per export).
-
+  - [x] Landing-zone refactor: loose original files, one `export_date=` prefix
+        per export ([ADR-0011](docs/decisions/0011-landing-zone-file-contract.md)) —
+        the zip was an accident of transport, so archives are now unpacked at
+        the ingestion boundary and the loader takes a directory of CSVs
 - [ ] Phase 2 — YouTube ingestion (API → retention curves)
 - [ ] Phase 3 — Dagster orchestration + CI
 - [ ] Phase 4 — DistroKid dbt staging + royalty/monetization marts;

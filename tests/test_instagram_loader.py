@@ -2,12 +2,13 @@
 
 Synthetic fixtures reproduce the two things that make this export awkward — the
 mixed UTF-8/UTF-16 encodings and the ``sep=,`` preamble — so the tests run with
-no external files. A separate, skippable test asserts the real export's shape
-when it is present locally.
+no external files. Fixtures are a directory of loose CSVs under an
+``export_date=`` prefix, mirroring the landing-zone contract (ADR-0011). A
+separate, skippable test asserts the real export's shape when it is present
+locally.
 """
-import io
 import os
-import zipfile
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -23,7 +24,8 @@ def _utf8_bom_csv(text: str) -> bytes:
     return b"\xef\xbb\xbf" + text.encode("utf-8")
 
 
-def _make_zip(tmp_path: Path) -> Path:
+def _make_export_dir(tmp_path: Path, partition: str = "export_date=2026-09-07") -> Path:
+    """Write one export's loose CSVs into a landing-zone-shaped directory."""
     posts = (
         '"Post ID","Account ID","Account username","Account name","Description",'
         '"Duration (sec)","Publish time","Permalink","Post type","Data comment",'
@@ -38,12 +40,12 @@ def _make_zip(tmp_path: Path) -> Path:
         '"Instagram followers by top countries"\n"Top countries","Value"\n'
         '"India","56.4%"\n'
     )
-    zpath = tmp_path / "Music Data-20260907T100103Z-1-001.zip"
-    with zipfile.ZipFile(zpath, "w") as zf:
-        zf.writestr("Music Data/posts.csv", _utf8_bom_csv(posts))
-        zf.writestr("Music Data/Views(1).csv", _utf16_csv(views))
-        zf.writestr("Music Data/Audience.csv", _utf16_csv(audience))
-    return zpath
+    d = tmp_path / partition
+    d.mkdir(parents=True)
+    (d / "posts.csv").write_bytes(_utf8_bom_csv(posts))
+    (d / "Views(1).csv").write_bytes(_utf16_csv(views))
+    (d / "Audience.csv").write_bytes(_utf16_csv(audience))
+    return d
 
 
 def test_decode_handles_both_encodings():
@@ -51,24 +53,42 @@ def test_decode_handles_both_encodings():
     assert decode_bytes(_utf16_csv("héllo")) == "héllo"
 
 
-def test_export_date_inferred_from_zip_name(tmp_path):
-    exp = load_export(_make_zip(tmp_path))
+def test_export_date_inferred_from_partition_path(tmp_path):
+    exp = load_export(_make_export_dir(tmp_path))
     assert exp.export_date == "2026-09-07"
 
 
+def test_export_date_falls_back_to_today_without_partition(tmp_path):
+    exp = load_export(_make_export_dir(tmp_path, partition="ad_hoc_folder"))
+    assert exp.export_date == date.today().isoformat()
+
+
+def test_accepts_an_explicit_list_of_csvs(tmp_path):
+    d = _make_export_dir(tmp_path)
+    exp = load_export([d / "posts.csv", d / "Audience.csv"])
+    assert len(exp.posts) == 1
+    assert exp.profile_daily == []          # Views(1).csv was not passed
+    assert exp.export_date == "2026-09-07"  # still read off the path
+
+
+def test_rejects_an_archive(tmp_path):
+    with pytest.raises(ValueError, match="ingestion boundary"):
+        load_export(tmp_path / "meta_export.zip")
+
+
 def test_posts_parsed_with_unicode_and_provenance(tmp_path):
-    exp = load_export(_make_zip(tmp_path))
+    exp = load_export(_make_export_dir(tmp_path))
     assert len(exp.posts) == 1
     p = exp.posts[0]
     assert p["post_type"] == "IG reel"
     assert p["follows"] == "10"
     assert "“Chi Chi” 🎸" in p["caption"]          # unicode survived
     assert p["export_date"] == "2026-09-07"        # provenance stamped
-    assert p["source_file"] == "posts.csv"
+    assert p["source_file"] == "posts.csv"         # original name, not a temp copy
 
 
 def test_profile_unpivoted_to_tidy(tmp_path):
-    exp = load_export(_make_zip(tmp_path))
+    exp = load_export(_make_export_dir(tmp_path))
     assert exp.profile_daily == [{
         "date": "2025-10-01", "metric": "views", "value": "665",
         "source_file": "Views(1).csv", "export_date": "2026-09-07",
@@ -76,7 +96,7 @@ def test_profile_unpivoted_to_tidy(tmp_path):
 
 
 def test_audience_total_and_sections(tmp_path):
-    exp = load_export(_make_zip(tmp_path))
+    exp = load_export(_make_export_dir(tmp_path))
     total = [a for a in exp.audience if a["section"] == "instagram_followers"]
     assert total == [{
         "section": "instagram_followers", "dimension": "total", "value": "4406",
@@ -87,7 +107,7 @@ def test_audience_total_and_sections(tmp_path):
 
 
 REAL_EXPORT = Path(
-    os.path.expanduser("~/Downloads/Music Data-20260907T100103Z-1-001.zip")
+    os.path.expanduser("~/music-analytics-exports/instagram/export_date=2026-09-07")
 )
 
 

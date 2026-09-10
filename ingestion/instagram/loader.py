@@ -1,5 +1,10 @@
 """Parse a Meta 'Download Your Information' business export for Instagram.
 
+Input is the **loose CSVs** Meta actually produces — a directory of them, or an
+explicit list of files. Archives are an accident of transport (Drive zips a
+folder on download) and are unpacked at the ingestion boundary, never here: the
+landing zone stores one prefix of original-named CSVs per export (ADR-0011).
+
 Design notes (the whole reason this module exists):
 
 * The export mixes encodings *within a single download*: the post-level files
@@ -21,9 +26,9 @@ from __future__ import annotations
 import csv
 import io
 import re
-import zipfile
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 
 
@@ -184,29 +189,55 @@ def _classify(rows: list[list[str]]) -> str:
     return "unknown"
 
 
-def _iter_members(source: Path):
-    """Yield (name, raw_bytes) for every CSV in a zip or a directory."""
-    source = Path(source)
-    if source.suffix == ".zip":
-        with zipfile.ZipFile(source) as zf:
-            for info in zf.infolist():
-                if info.filename.lower().endswith(".csv"):
-                    yield Path(info.filename).name, zf.read(info)
-    else:
-        for p in sorted(source.rglob("*.csv")):
-            yield p.name, p.read_bytes()
+def _csv_paths(source: str | Path | Iterable[str | Path]) -> list[Path]:
+    """Resolve the input to a sorted list of CSV files.
+
+    Accepts a directory (the usual case: one export prefix), a single CSV, or an
+    explicit iterable of either. Sorting keeps output row order deterministic
+    across machines, since directory iteration order is not guaranteed.
+    """
+    items: Iterable[str | Path]
+    items = [source] if isinstance(source, (str, Path)) else source
+
+    paths: list[Path] = []
+    for item in items:
+        p = Path(item)
+        if p.is_dir():
+            paths.extend(p.rglob("*.csv"))
+        elif p.suffix.lower() == ".csv":
+            paths.append(p)
+        else:
+            raise ValueError(
+                f"{p} is neither a directory nor a .csv — unpack archives at the "
+                "ingestion boundary, not in the loader"
+            )
+    return sorted(set(paths))
 
 
-def _infer_export_date(source: Path) -> str:
-    m = re.search(r"(20\d{2})(\d{2})(\d{2})T", Path(source).name)
-    if m:
-        return f"{m.group(1)}-{m.group(2)}-{m.group(3)}"
+def _iter_members(source: str | Path | Iterable[str | Path]) -> Iterator[tuple[str, bytes]]:
+    """Yield (filename, raw_bytes) for every CSV the input resolves to."""
+    for p in _csv_paths(source):
+        yield p.name, p.read_bytes()
+
+
+def _infer_export_date(source: str | Path | Iterable[str | Path]) -> str:
+    """Read the export date off the landing-zone path (``export_date=YYYY-MM-DD``).
+
+    That partition segment is the contract (ADR-0011); when the loader is
+    pointed at some ad-hoc folder instead, fall back to today.
+    """
+    items = [source] if isinstance(source, (str, Path)) else source
+    for item in items:
+        m = re.search(r"export_date=(\d{4}-\d{2}-\d{2})", str(item))
+        if m:
+            return m.group(1)
     return date.today().isoformat()
 
 
-def load_export(source: str | Path, export_date: str | None = None) -> InstagramExport:
-    """Parse a whole export (zip or unpacked dir) into tidy record sets."""
-    source = Path(source)
+def load_export(
+    source: str | Path | Iterable[str | Path], export_date: str | None = None
+) -> InstagramExport:
+    """Parse a whole export — a directory of CSVs, or the CSVs themselves."""
     export_date = export_date or _infer_export_date(source)
     result = InstagramExport(export_date=export_date)
 
@@ -225,5 +256,5 @@ def load_export(source: str | Path, export_date: str | None = None) -> Instagram
 
 if __name__ == "__main__":  # pragma: no cover
     import sys
-    exp = load_export(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else None)
+    exp = load_export(sys.argv[1:])
     print(f"export_date={exp.export_date}  counts={exp.counts()}")
