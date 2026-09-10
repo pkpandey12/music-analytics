@@ -134,6 +134,10 @@ snapshots decay, and coarse resolution there is accepted.
         per export ([ADR-0011](docs/decisions/0011-landing-zone-file-contract.md)) —
         the zip was an accident of transport, so archives are now unpacked at
         the ingestion boundary and the loader takes a directory of CSVs
+  - [x] Collab posts modelled explicitly (`is_collab`, `has_audience_metrics`,
+        `engagement_per_view_pct`) — 27 of 320 posts belong to another primary
+        account and carry no reach or follows
+        ([ADR-0012](docs/decisions/0012-collab-posts-lack-audience-metrics.md))
 - [ ] Phase 2 — YouTube ingestion (API → retention curves)
 - [ ] Phase 3 — Dagster orchestration + CI
 - [ ] Phase 4 — DistroKid dbt staging + royalty/monetization marts;

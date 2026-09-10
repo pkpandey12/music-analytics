@@ -2,11 +2,24 @@ version: 2
 
 models:
   - name: stg_instagram__posts
-    description: One typed row per post; newest export wins.
+    description: >
+      One typed row per post; newest export wins. Includes collabs — posts whose
+      primary account is someone else — which carry engagement counts but no
+      reach or follows (ADR-0012).
     columns:
       - name: post_id
         description: Instagram post id (natural key).
         data_tests: [unique, not_null]
+      - name: primary_account_username
+        description: >
+          Account that owns the post. Equals the `owned_account_username` var for
+          our own posts; anything else is a collab where we are the collaborator.
+        data_tests: [not_null]
+      - name: is_collab
+        description: >
+          True when another account is primary. Meta withholds reach and follows
+          on these, so every reach-denominated rate is NULL for them.
+        data_tests: [not_null]
       - name: post_type
         data_tests:
           - accepted_values:

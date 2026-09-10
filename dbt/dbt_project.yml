@@ -9,6 +9,12 @@ macro-paths: ["macros"]
 target-path: "target"
 clean-targets: ["target", "dbt_packages"]
 
+vars:
+  # Whose account this warehouse is about. Everything else in the Instagram
+  # export is a collab where someone else is the primary account (ADR-0012);
+  # naming it here keeps that identity out of model bodies.
+  owned_account_username: sage.vapid
+
 models:
   music_analytics:
     staging:
