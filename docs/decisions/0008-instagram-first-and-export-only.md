@@ -17,6 +17,10 @@ cumulative** (one frozen value per post) — no per-post daily curve.
 2. Ingest **export-only**, accepting lifetime-cumulative post metrics. No
    Instagram Graph API client for now.
 
+> **Update (2026-11):** "YouTube moves to a later phase" is superseded by
+> [ADR-0013](0013-decommission-youtube-phase.md) — the YouTube phase is
+> decommissioned outright, not deferred.
+
 ## Rationale
 
 - Building the first thread on data already in hand gets a working

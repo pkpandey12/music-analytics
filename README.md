@@ -11,7 +11,6 @@ content strategies are actually working — on a modern data engineering stack.
 ```mermaid
 flowchart LR
     subgraph sources[Sources]
-        yt[YouTube Analytics API]
         ig[Instagram Graph API]
         sp[Spotify Web API - public]
         s4a[Spotify for Artists CSV exports]
@@ -29,7 +28,6 @@ flowchart LR
         marts[(dbt marts)]
     end
 
-    yt -->|Dagster scheduled assets| gcs
     ig -->|Dagster scheduled assets| gcs
     sp -->|Dagster scheduled assets| gcs
     s4a -->|manual quarterly export| gcs
@@ -49,7 +47,7 @@ A core finding of source discovery (see [ADR-0005](docs/decisions/0005-two-tier-
 | Tier | Sources | Properties |
 |---|---|---|
 | **Authoritative, lagged** | DistroKid royalty reports | Financial-grade, song × store × country × month, ~2–3 month lag, history restates |
-| **Fast, shallow** | S4A / AM4A exports, YouTube & Instagram APIs | Same-day engagement signals (saves, followers, Shazams, retention), platform-siloed |
+| **Fast, shallow** | S4A / AM4A exports, Instagram export | Same-day engagement signals (saves, followers, Shazams), platform-siloed |
 
 Reconciling the two revealed that DistroKid quantities are **royalty-bearing
 units, not streams** (~48% of dashboard streams, due to Spotify's 1,000-stream
@@ -143,7 +141,10 @@ snapshots decay, and coarse resolution there is accepted.
         splits one logical source across `Views.csv`/`Views(1).csv`/`Views(2).csv`
         as re-exports accumulate.
 - [ ] **Next — collaborator backfill** (see the plan below)
-- [ ] Phase 2 — YouTube ingestion (API → retention curves)
+- [~] ~~Phase 2 — YouTube ingestion~~ — **decommissioned**, views too low for a
+      retention pipeline to change any decision
+      ([ADR-0013](docs/decisions/0013-decommission-youtube-phase.md)). Phases
+      3–5 keep their numbers; existing ADRs reference them by number.
 - [ ] Phase 3 — Dagster orchestration + CI
 - [ ] Phase 4 — DistroKid dbt staging + royalty/monetization marts;
       Spotify/Apple loaders; cross-platform marts
