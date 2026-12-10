@@ -1,9 +1,10 @@
 [project]
 name = "music-analytics"
-version = "0.2.0"
-description = "Sage Vapid music & content analytics: one pandas notebook and a shareable HTML dashboard"
+version = "0.3.0"
+description = "Sage Vapid music & content analytics: one pandas notebook over raw Instagram and DistroKid exports"
 requires-python = ">=3.11"
 dependencies = [
+    "numpy>=1.26",
     "pandas>=2.2",
     "plotly>=5.24",
     "jupyterlab>=4.2",

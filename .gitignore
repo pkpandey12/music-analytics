@@ -6,10 +6,10 @@ __pycache__/
 # Notebooks are committed for their code, never their executed output (it contains the data)
 .ipynb_checkpoints/
 
-# Data and the generated dashboard never live in the repo
+# Data, and anything exported from an executed notebook, never live in the repo
 *.csv
 *.tsv
-dashboard.html
+*.html
 
 # OS / editor
 .DS_Store
