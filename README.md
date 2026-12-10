@@ -5,6 +5,9 @@ musician and answers what grows the audience and what pays. Every finding in it 
 the code from the numbers, so the text stays true when the exports are refreshed, and the last
 cell collects them into a summary at the top.
 
+It began as a cloud data pipeline and was cut back to this on purpose: see
+[From pipeline to notebook](#from-pipeline-to-notebook).
+
 ```
 music_analytics.ipynb   load → clean → checks → analysis → generated findings
 pyproject.toml          pandas, plotly, JupyterLab (locked in uv.lock)
@@ -80,9 +83,74 @@ uv run jupyter nbconvert --to notebook --execute music_analytics.ipynb --output-
 Raw exports never enter the repository (`*.csv` and `*.tsv` are ignored), and the notebook is
 committed without executed output, because the output contains the data.
 
-## History
+## From pipeline to notebook
 
-This started as a cloud pipeline: a Cloud Storage landing zone, BigQuery, dbt models, with
-Dagster planned. For a few hundred posts and about 1,400 royalty lines that was more machinery
-than the questions needed, so it was collapsed into this notebook. The pipeline code, dbt models
-and the architecture decision records are in git history at commit `f782f4a`.
+This project started as an end-to-end data platform and was deliberately cut back to one
+notebook. The reasoning behind each step is in the architecture decision records (ADRs 0001–0013),
+which sit in git history with the pipeline code at commit
+[`f782f4a`](https://github.com/pkpandey12/music-analytics/tree/f782f4a/docs/decisions).
+
+### Why it was built as a pipeline
+
+The goal was to find out which songs, markets and content were working, and to do it on a
+production-style data stack. The design assumed many sources, several of them arriving
+continuously:
+
+| Source | Planned route in |
+|---|---|
+| Instagram | Graph API, on a schedule |
+| YouTube | API with per-video retention curves (the original first phase) |
+| Spotify | public Web API, on a schedule |
+| Spotify for Artists, Apple Music for Artists, DistroKid | CSV exports, downloaded monthly |
+
+For data shaped like that, each piece of the stack had a job:
+
+- **Cloud Storage landing zone.** Raw files kept immutable and partitioned by export date, so a
+  transformation bug could be fixed by replaying the raw layer, and a hand-downloaded CSV could
+  travel the same path as an API response (ADR-0003).
+- **BigQuery.** A serverless warehouse whose free tier covered the expected volume about
+  1,000 times over, with nothing to run between queries (ADR-0001).
+- **dbt.** Staging and mart models with schema tests, so cleaning rules lived in one tested place.
+- **Dagster (planned).** Schedules for the API pulls, a sensor that loads a manual export as soon
+  as it lands, and dbt models in the same lineage graph as ingestion (ADR-0002).
+
+The foundation and the first source were built: the GCP project, Instagram and DistroKid loaders
+with tests, dbt staging models, a post-performance mart, and thirteen ADRs.
+
+### Why it was rolled back
+
+Source discovery removed the automated half of the design, one decision at a time:
+
+- Spotify for Artists and Apple Music for Artists have no API open to artists, and DistroKid
+  offers downloads only (ADR-0003).
+- Instagram was taken export-only: the export was already in hand and answered the questions
+  without an API client (ADR-0008).
+- YouTube was dropped because view counts were too low for retention curves to change any
+  decision (ADR-0013).
+- A monthly export ritual proved unsustainable. The sources that matter restate their full
+  history in every download, so exporting every few months loses nothing (ADR-0009).
+
+That left every source as a file downloaded by hand a few times a year, adding up to a few hundred
+posts and about 1,400 royalty lines. At that size the infrastructure stopped earning its keep:
+
+- **Nothing left to orchestrate.** With no APIs and no schedule, Dagster's schedules and sensors
+  would have had nothing to do.
+- **The data fits in memory thousands of times over.** ADR-0007 had already ruled out Spark on
+  the grounds that tool choice should follow data shape. The same argument applies to a warehouse.
+- **Every refresh cost more than the analysis.** Upload, load job, dbt run and query, plus a cloud
+  project and credentials to keep working, and each new question meant a new model. The notebook
+  reads the new files and reruns everything in seconds.
+- **The value was in the logic, not the infrastructure.** The encoding-aware parser,
+  content-based file recognition, the collab rule, the units-not-streams rule and the dbt tests
+  all moved into the notebook intact, the tests as assertions.
+
+An intermediate version kept the Cloud Storage bucket as the store of record for exports. That
+went too: there is one user, and a local dated folder holds the same files.
+
+### What would justify bringing it back
+
+- **Data that decays unless it is captured on a schedule**, such as Instagram Graph API snapshots
+  to turn lifetime totals into per-post growth curves, or Spotify for Artists playlist snapshots.
+- **Other people relying on the numbers**, which calls for scheduled refreshes, lineage and a
+  shared dashboard.
+- **Volume that outgrows a single process.**
