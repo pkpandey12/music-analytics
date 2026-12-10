@@ -2,30 +2,14 @@
 __pycache__/
 *.py[cod]
 .venv/
-*.egg-info/
 
-# Credentials & secrets — never in git
-.env
-*.json.key
-service-account*.json
-credentials/
-
-# dbt
-dbt/target/
-dbt/dbt_packages/
-dbt/logs/
-
-# Dagster
-.dagster_home/
-tmp*/
-
-# Notebooks are committed for their code, never their executed output
+# Notebooks are committed for their code, never their executed output (it contains the data)
 .ipynb_checkpoints/
 
-# Data files never live in the repo (raw layer is GCS + local export folders)
+# Data and the generated dashboard never live in the repo
 *.csv
 *.tsv
-!dbt/seeds/*.csv
+dashboard.html
 
 # OS / editor
 .DS_Store
